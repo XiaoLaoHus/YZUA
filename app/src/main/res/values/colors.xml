@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_glass_top">#E0F9FBFF</color>
+    <color name="widget_glass_bottom">#D1EFF3FA</color>
+    <color name="widget_glass_rim">#EBFFFFFF</color>
+    <color name="widget_glass_sheen">#45FFFFFF</color>
+
+    <color name="widget_card_bg">#94FFFFFF</color>
+    <color name="widget_card_rim">#CCFFFFFF</color>
+
+    <color name="widget_ongoing_bg">#220A6CFF</color>
+    <color name="widget_ongoing_rim">#590A6CFF</color>
+
+    <color name="widget_chip_bg">#1F0A6CFF</color>
+    <color name="widget_chip_muted_bg">#165B6272</color>
+
+    <color name="widget_primary">#0A6CFF</color>
+    <color name="widget_text_primary">#15171C</color>
+    <color name="widget_text_muted">#5B6272</color>
+    <color name="widget_text_faint">#8E94A3</color>
+    <color name="widget_accent_bar">#5E5CE6</color>
+
+    <color name="splash_bg">#F1F3F8</color>
+    <color name="splash_bg_bottom">#E6EEFB</color>
+</resources>

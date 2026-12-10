@@ -81,6 +81,7 @@ data class TabItem(val label: String, val icon: ImageVector, val selectedIcon: I
                 if (itemWidth <= 0f) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    down.consume()
                     pressed = true
                     var x = down.position.x
                     var dragging = false
@@ -88,7 +89,10 @@ data class TabItem(val label: String, val icon: ImageVector, val selectedIcon: I
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
                         x = change.position.x
                         if (!dragging && abs(x - down.position.x) > slop) dragging = true
                         if (dragging) {

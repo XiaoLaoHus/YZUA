@@ -4,6 +4,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -12,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,17 +30,26 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val MD = DateTimeFormatter.ofPattern("M/d")
+private val weekdaysOnly = listOf(1, 2, 3, 4, 5)
+private val fullWeekDays = listOf(1, 2, 3, 4, 5, 6, 7)
 
 @Composable fun TimetableScreen(state: AppUiState, vm: AppViewModel, onLessonClick: (ScheduleLesson) -> Unit, onProfile: () -> Unit = {}, onCalibrate: () -> Unit = onProfile) {
     val prefs = LocalDisplayPreferences.current
-    val now by rememberNow()
     var settingsOpen by remember { mutableStateOf(false) }
     val total = state.term.totalWeeks.coerceAtLeast(1)
     // 翻页器是显示的唯一来源：按钮与滑动都只驱动翻页器，停稳后再用 shiftWeek 同步到 ViewModel，避免双向同步互相打断。
     val pager = rememberPagerState(initialPage = state.week.coerceIn(1, total) - 1) { total }
     val scope = rememberCoroutineScope()
     val week = (pager.targetPage + 1).coerceIn(1, total)
-    val pageTween = tween<Float>(320, easing = FastOutSlowInEasing)
+    val pageTween = remember { tween<Float>(320, easing = FastOutSlowInEasing) }
+
+    // 首帧仅组合当前周（减少 67% 首帧渲染量），稳定后再启用邻页预加载以保证左右滑动丝滑。
+    var preloadNeighbors by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(320)
+        preloadNeighbors = true
+    }
+
     fun goTo(target: Int, after: () -> Unit = {}) {
         scope.launch { pager.animateScrollToPage((target - 1).coerceIn(0, total - 1), animationSpec = pageTween); after() }
     }
@@ -51,14 +62,18 @@ private val MD = DateTimeFormatter.ofPattern("M/d")
     LaunchedEffect(state.week) {
         if (!pager.isScrollInProgress && pager.settledPage != state.week - 1) pager.scrollToPage((state.week - 1).coerceIn(0, total - 1))
     }
-    val thisWeek = state.semester?.weekOn(state.today)
-    val weekStart: (Int) -> LocalDate? = { w -> runCatching { state.semester?.start()?.plusWeeks((w - 1).toLong()) }.getOrNull() }
-    val start = weekStart(week)
-    val refDate = start?.let { s -> if (!state.today.isBefore(s) && state.today.isBefore(s.plusDays(7))) state.today else s } ?: state.today
+    val thisWeek = remember(state.semester, state.today) { state.semester?.weekOn(state.today) }
+    val semesterStart = remember(state.semester) { runCatching { state.semester?.start() }.getOrNull() }
+    val start = remember(semesterStart, week) { semesterStart?.plusWeeks((week - 1).toLong()) }
+    val refDate = remember(start, state.today) {
+        start?.let { s -> if (!state.today.isBefore(s) && state.today.isBefore(s.plusDays(7))) state.today else s } ?: state.today
+    }
     val season = YzuTimetable.season(refDate, prefs.seasonMode)
-    val lessons = state.lessons + prefs.customLessons
-    val weekendLessons = lessons.count { it.dayOfWeek >= 6 && it.occursInWeek(week) }
-    val days = if (prefs.hideWeekend) (1..5).toList() else (1..7).toList()
+    val lessons = remember(state.lessons, prefs.customLessons) { state.lessons + prefs.customLessons }
+    val weekendLessons = remember(lessons, week, prefs.hideWeekend) {
+        if (!prefs.hideWeekend) 0 else lessons.count { it.dayOfWeek >= 6 && it.occursInWeek(week) }
+    }
+    val days = if (prefs.hideWeekend) weekdaysOnly else fullWeekDays
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -88,7 +103,7 @@ private val MD = DateTimeFormatter.ofPattern("M/d")
             AnimatedVisibility(thisWeek != null && week != thisWeek) {
                 GlassCapsuleButton("回到本周 · 第 $thisWeek 周", { thisWeek?.let { goTo(it) { vm.resetWeek() } } }, icon = Icons.Default.Today, modifier = Modifier.height(40.dp))
             }
-            state.semesterReminder?.let { StatusBanner(it, Icons.Default.EventNote, BannerTone.Warning, action = "校准", onAction = onCalibrate) }
+            state.semesterReminder?.let { StatusBanner(it, Icons.AutoMirrored.Filled.EventNote, BannerTone.Warning, action = "校准", onAction = onCalibrate) }
             state.error?.let { StatusBanner(it, Icons.Default.ErrorOutline, BannerTone.Error) }
             if (prefs.hideWeekend && weekendLessons > 0) StatusBanner("本周末有 $weekendLessons 节课已隐藏", Icons.Default.VisibilityOff,
                 action = "显示", onAction = { prefs.updateHideWeekend(false) })
@@ -100,14 +115,34 @@ private val MD = DateTimeFormatter.ofPattern("M/d")
             return@Column
         }
         Spacer(Modifier.height(8.dp))
-        HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, pageSpacing = 12.dp, contentPadding = PaddingValues(horizontal = 8.dp), key = { it }) { page ->
+        HorizontalPager(
+            pager,
+            Modifier.weight(1f),
+            beyondViewportPageCount = if (preloadNeighbors) 1 else 0,
+            pageSpacing = 12.dp,
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            key = { it },
+        ) { page ->
             val w = page + 1
-            val pageStart = weekStart(w)
-            val pageRef = pageStart?.let { s -> if (!state.today.isBefore(s) && state.today.isBefore(s.plusDays(7))) state.today else s } ?: state.today
+            val pageStart = remember(semesterStart, w) { semesterStart?.plusWeeks((w - 1).toLong()) }
+            val pageRef = remember(pageStart, state.today) {
+                pageStart?.let { s -> if (!state.today.isBefore(s) && state.today.isBefore(s.plusDays(7))) state.today else s } ?: state.today
+            }
+            val pageSeason = YzuTimetable.season(pageRef, prefs.seasonMode)
             GlassCard(Modifier.fillMaxSize(), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
                 TimetableDayHeader(pageStart, state.today, days)
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    TimetableGrid(w, lessons, state.periods, pageStart, state.today, now, days, YzuTimetable.season(pageRef, prefs.seasonMode), onLessonClick)
+                    TimetableGrid(
+                        week = w,
+                        lessons = lessons,
+                        periods = state.periods,
+                        weekStart = pageStart,
+                        today = state.today,
+                        now = null,
+                        days = days,
+                        season = pageSeason,
+                        onLessonClick = onLessonClick,
+                    )
                     state.scheduleUpdated?.let {
                         Text("本地课表 · 更新于 $it", style = MaterialTheme.typography.labelSmall, color = LocalGlass.current.textFaint,
                             modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp))

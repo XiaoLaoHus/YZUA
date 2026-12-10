@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.YangzhouTimetable" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/splash_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@color/splash_bg</item>
+        <item name="android:navigationBarColor">@color/splash_bg_bottom</item>
+    </style>
+
+    <style name="Theme.YangzhouTimetable.Splash" parent="Theme.YangzhouTimetable">
+        <item name="android:windowBackground">@drawable/launch_splash_bg</item>
+    </style>
+</resources>

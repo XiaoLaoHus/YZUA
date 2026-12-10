@@ -126,6 +126,8 @@ val TabularNumbers = TextStyle(fontFeatureSettings = "tnum")
     }
     if (!view.isInEditMode) SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
+        // 首帧接管后将窗口背景切为当前主题纯底色，消除冷启动图层的额外重绘。
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(if (dark) 0xFF0B0D12.toInt() else 0xFFF1F3F8.toInt()))
         // 仅影响 MainActivity 窗口外观：内容延伸到系统栏下方，供浮空玻璃底栏使用。
         WindowCompat.setDecorFitsSystemWindows(window, false)
         @Suppress("DEPRECATION")

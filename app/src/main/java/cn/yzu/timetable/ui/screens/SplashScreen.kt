@@ -18,16 +18,27 @@ import cn.yzu.timetable.ui.components.YzuaLogo
 import cn.yzu.timetable.ui.theme.AmbientBackground
 import cn.yzu.timetable.ui.theme.LocalGlass
 
-/** 进程级闸门：只在冷启动显示一次开屏。 */
+/** 进程级闸门：单次进程内不重复弹开屏。 */
 internal object ColdStartGate { @Volatile var splashShown = false }
+
+/** 开屏展示策略：更短过渡时间，且每日仅在第一次打开时显示。 */
+internal object SplashPolicy {
+    const val DISPLAY_DURATION_MS = 450L
+    const val SCALE_ANIM_MS = 320
+    const val FADE_IN_MS = 240
+    const val FADE_OUT_MS = 200
+
+    fun shouldShow(shownThisProcess: Boolean, lastShownDate: String?, today: java.time.LocalDate): Boolean =
+        !shownThisProcess && lastShownDate != today.toString()
+}
 
 /** 开屏页：张謇先生训辞“坚苦自立”，背景与 App 的玻璃底色统一。 */
 @Composable fun SplashScreen(preview: Boolean = false) {
     val glass = LocalGlass.current
     var entered by remember { mutableStateOf(preview) }
     LaunchedEffect(Unit) { entered = true }
-    val rise by animateFloatAsState(if (entered) 1f else 0.86f, tween(900, easing = FastOutSlowInEasing), label = "splashScale")
-    val fade by animateFloatAsState(if (entered) 1f else 0f, tween(700), label = "splashFade")
+    val rise by animateFloatAsState(if (entered) 1f else 0.96f, tween(SplashPolicy.SCALE_ANIM_MS, easing = FastOutSlowInEasing), label = "splashScale")
+    val fade by animateFloatAsState(if (entered) 1f else 0.85f, tween(SplashPolicy.FADE_IN_MS), label = "splashFade")
     AmbientBackground {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Image(painterResource(R.drawable.splash_motto), "坚苦自立",

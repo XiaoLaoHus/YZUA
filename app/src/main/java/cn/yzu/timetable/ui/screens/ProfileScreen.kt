@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.yzu.timetable.ui.AppUiState
@@ -28,6 +29,7 @@ import cn.yzu.timetable.ui.theme.TabularNumbers
 
 @Composable fun ProfileScreen(state: AppUiState, vm: AppViewModel, onLogin: () -> Unit, onCalibrate: () -> Unit) {
     val glass = LocalGlass.current
+    val context = LocalContext.current
     var clearOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding()
         .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = LocalBottomBarSpace.current + 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -65,8 +67,8 @@ import cn.yzu.timetable.ui.theme.TabularNumbers
     if (clearOpen) AlertDialog(onDismissRequest = { clearOpen = false }, shape = RoundedCornerShape(28.dp),
         icon = { Icon(Icons.Default.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
         title = { Text("清除本机查询结果？") },
-        text = { Text("会清除课表、成绩、考试安排和学期设置，并退出当前登录。之后可重新登录导入。") },
-        confirmButton = { TextButton({ vm.clearLocalData(); clearOpen = false }) { Text("清除", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold) } },
+        text = { Text("会清除课表、成绩、考试安排、已记住的密码和学期设置，并退出当前登录。之后可重新登录导入。") },
+        confirmButton = { TextButton({ CredentialVault.clear(context); vm.clearLocalData(); clearOpen = false }) { Text("清除", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold) } },
         dismissButton = { TextButton({ clearOpen = false }) { Text("取消") } })
 }
 

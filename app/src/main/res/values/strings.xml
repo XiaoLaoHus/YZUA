@@ -5,4 +5,13 @@
     <string name="sso_connecting">正在连接扬州大学统一认证…</string>
     <string name="sso_return_to_app">已登录，返回 App</string>
     <string name="sso_native_hint">正在通过学校官方页面完成认证\n如需验证码，可点击上方切换学校网页登录</string>
+    <string name="widget_upcoming_label">YZUA 待上课程 (4×2)</string>
+    <string name="widget_upcoming_desc">标准卡片：直接查看正在上课与今日多门待上课程</string>
+    <string name="widget_upcoming_2x2_label">YZUA 待上课程 (2×2)</string>
+    <string name="widget_upcoming_2x2_desc">方形卡片：紧凑显示当前/下一节待上课程</string>
+    <string name="widget_upcoming_1x4_label">YZUA 待上课程 (1×4)</string>
+    <string name="widget_upcoming_1x4_desc">单行横幅：一眼看到下一节课名、时间与地点</string>
+    <string name="widget_upcoming_1x2_label">YZUA 待上课程 (1×2)</string>
+    <string name="widget_upcoming_1x2_desc">迷你卡片：极简展示最近一节待上课程</string>
+    <string name="widget_refresh_desc">刷新桌面小组件</string>
 </resources>

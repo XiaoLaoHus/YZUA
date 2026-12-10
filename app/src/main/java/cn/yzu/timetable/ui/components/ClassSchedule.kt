@@ -102,7 +102,7 @@ object YzuTimetable {
 class DisplayPreferences internal constructor(private val context: Context) {
     private val prefs = context.getSharedPreferences(ClassReminders.PREFS, Context.MODE_PRIVATE)
     private val gson = com.google.gson.Gson()
-    var hideWeekend by mutableStateOf(prefs.getBoolean(KEY_WEEKEND, false))
+    var hideWeekend by mutableStateOf(prefs.getBoolean(KEY_WEEKEND, true))
         private set
     var seasonMode by mutableStateOf(runCatching { SeasonMode.valueOf(prefs.getString(KEY_SEASON, null) ?: "Auto") }.getOrDefault(SeasonMode.Auto))
         private set
@@ -129,30 +129,28 @@ class DisplayPreferences internal constructor(private val context: Context) {
         private set
     var updateCheckEnabled by mutableStateOf(prefs.getBoolean(KEY_UPDATE_CHECK, true))
         private set
+    var lastSplashDate by mutableStateOf(prefs.getString(KEY_LAST_SPLASH_DATE, null))
+        private set
     var customLessons by mutableStateOf(loadCustom())
         private set
 
     fun updateThemeMode(value: ThemeMode) { themeMode = value; prefs.edit().putString(KEY_THEME, value.name).apply() }
     fun updateUpdateCheck(value: Boolean) { updateCheckEnabled = value; prefs.edit().putBoolean(KEY_UPDATE_CHECK, value).apply() }
+    fun markSplashShown(date: LocalDate = LocalDate.now()) {
+        val text = date.toString()
+        lastSplashDate = text
+        prefs.edit().putString(KEY_LAST_SPLASH_DATE, text).apply()
+    }
 
     fun addCustomLesson(draft: CustomLessonDraft): String {
         val id = "custom-" + java.util.UUID.randomUUID().toString().take(8)
-        customLessons = customLessons + toLesson(id, draft)
+        customLessons = customLessons + customLessonFromDraft(id, draft)
         saveCustom()
         return id
     }
     fun removeCustomLesson(id: String) { customLessons = customLessons.filterNot { it.id == id }; saveCustom() }
 
-    private fun toLesson(id: String, d: CustomLessonDraft): ScheduleLesson {
-        val weeks = d.weeks.ifEmpty { (1..20).toList() }.filter { it in 1..30 }.toSet()
-        val range = (weeks.minOrNull() ?: 1)..(weeks.maxOrNull() ?: 20)
-        return ScheduleLesson(id, "", d.name, d.teacher, d.classroom, d.dayOfWeek, d.startPeriod, d.endPeriod, range,
-            (id.hashCode() and Int.MAX_VALUE) % 10, weeks)
-    }
-    private fun loadCustom(): List<ScheduleLesson> = runCatching {
-        val json = prefs.getString(KEY_CUSTOM, null) ?: return@runCatching emptyList<ScheduleLesson>()
-        gson.fromJson(json, Array<CustomLessonDraft>::class.java).toList().map { d -> toLesson("custom-" + d.name.hashCode() + "-" + d.dayOfWeek + d.startPeriod, d) }
-    }.getOrDefault(emptyList())
+    private fun loadCustom(): List<ScheduleLesson> = loadSavedCustomLessons(context)
     private fun saveCustom() {
         val drafts = customLessons.filter { it.id.startsWith("custom-") }.map {
             CustomLessonDraft(it.courseName, it.teacher, it.classroom, it.dayOfWeek, it.startPeriod, it.endPeriod, it.weekNumbers.sorted())
@@ -165,8 +163,24 @@ class DisplayPreferences internal constructor(private val context: Context) {
 
     companion object {
         internal val instances = java.util.concurrent.ConcurrentHashMap<Context, DisplayPreferences>()
-        const val KEY_WEEKEND = "hide_weekend"; const val KEY_SEASON = ClassReminders.KEY_SEASON; const val KEY_NOTIFY_ASKED = "notification_permission_asked"; const val KEY_DISCLAIMER = "disclaimer_v1_accepted"; const val KEY_THEME = "theme_mode"; const val KEY_UPDATE_CHECK = "update_check_enabled"; const val KEY_CUSTOM = "custom_lessons_v1" }
+        const val KEY_WEEKEND = "hide_weekend"; const val KEY_SEASON = ClassReminders.KEY_SEASON; const val KEY_NOTIFY_ASKED = "notification_permission_asked"; const val KEY_DISCLAIMER = "disclaimer_v1_accepted"; const val KEY_THEME = "theme_mode"; const val KEY_UPDATE_CHECK = "update_check_enabled"; const val KEY_CUSTOM = "custom_lessons_v1"; const val KEY_LAST_SPLASH_DATE = "splash_last_shown_date" }
 }
+
+internal fun customLessonFromDraft(id: String, d: CustomLessonDraft): ScheduleLesson {
+    val weeks = d.weeks.ifEmpty { (1..20).toList() }.filter { it in 1..30 }.toSet()
+    val range = (weeks.minOrNull() ?: 1)..(weeks.maxOrNull() ?: 20)
+    return ScheduleLesson(id, "", d.name, d.teacher, d.classroom, d.dayOfWeek, d.startPeriod, d.endPeriod, range,
+        (id.hashCode() and Int.MAX_VALUE) % 10, weeks)
+}
+
+/** 从本机偏好读取自定义课程，供今日页、课表、离线提醒与桌面小组件共享。 */
+fun loadSavedCustomLessons(context: Context): List<ScheduleLesson> = runCatching {
+    val prefs = context.applicationContext.getSharedPreferences(ClassReminders.PREFS, Context.MODE_PRIVATE)
+    val json = prefs.getString(DisplayPreferences.KEY_CUSTOM, null) ?: return@runCatching emptyList<ScheduleLesson>()
+    com.google.gson.Gson().fromJson(json, Array<CustomLessonDraft>::class.java).toList().map { d ->
+        customLessonFromDraft("custom-" + d.name.hashCode() + "-" + d.dayOfWeek + d.startPeriod, d)
+    }
+}.getOrDefault(emptyList())
 
 val LocalDisplayPreferences = staticCompositionLocalOf<DisplayPreferences> { error("DisplayPreferences not provided") }
 
