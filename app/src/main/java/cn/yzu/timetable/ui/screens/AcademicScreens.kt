@@ -1,7 +1,5 @@
 package cn.yzu.timetable.ui.screens
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -112,6 +109,8 @@ private val failWords = listOf("不及格", "不合格", "未通过")
     var manualInputTarget by remember { mutableStateOf<TrackedExam?>(null) }
     var activePrompt by remember { mutableStateOf<Pair<TrackedExam, FuzzyScoreMatch>?>(null) }
     val deferredPromptKeys = remember { mutableStateListOf<String>() }
+    var completedBannerHiddenOnce by rememberSaveable { mutableStateOf(false) }
+    var confirmDismissCompletedBanner by remember { mutableStateOf(false) }
 
     val mergedExams = remember(state.exams, tracker.customExams, tracker.examOverrides) {
         ExamScoreMatcher.mergeExams(state.exams, tracker.customExams, tracker.examOverrides)
@@ -133,8 +132,8 @@ private val failWords = listOf("不及格", "不合格", "未通过")
     }
 
     // 切到“已完成”且没有其他弹窗时，自动弹出模糊匹配确认提示让用户选择是否使用教务成绩
-    LaunchedEffect(section, pendingMatches, deferredPromptKeys.size, activePrompt, manualInputTarget, editorOpen) {
-        if (section == 1 && activePrompt == null && manualInputTarget == null && !editorOpen) {
+    LaunchedEffect(section, pendingMatches, deferredPromptKeys.size, activePrompt, manualInputTarget, editorOpen, confirmDismissCompletedBanner) {
+        if (section == 1 && activePrompt == null && manualInputTarget == null && !editorOpen && !confirmDismissCompletedBanner) {
             val next = pendingMatches.firstOrNull { (exam, match) ->
                 "${exam.key}|${match.scoreKey}" !in deferredPromptKeys
             }
@@ -164,12 +163,21 @@ private val failWords = listOf("不及格", "不合格", "未通过")
                 onSelect = { section = it },
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (state.session == null) {
+            val showLoginBanner = state.session == null && if (section == 0) {
+                !tracker.upcomingBannerDismissed
+            } else {
+                !tracker.completedBannerNeverShow && !completedBannerHiddenOnce
+            }
+            if (showLoginBanner) {
                 StatusBanner(
                     text = "请登录刷新最新考试安排与成绩数据，已保存数据仍可离线查看。",
                     icon = Icons.AutoMirrored.Filled.Login,
                     action = "去登录",
                     onAction = { if (!state.loading) onLogin() },
+                    onDismiss = {
+                        if (section == 0) tracker.dismissUpcomingBannerForever()
+                        else confirmDismissCompletedBanner = true
+                    },
                 )
             }
             LoadingStrip(state.loading)
@@ -360,6 +368,43 @@ private val failWords = listOf("不及格", "不合格", "未通过")
             onClear = {
                 tracker.clearGradeLink(exam.key)
                 manualInputTarget = null
+            },
+        )
+    }
+
+    if (confirmDismissCompletedBanner) {
+        AlertDialog(
+            onDismissRequest = { confirmDismissCompletedBanner = false },
+            shape = RoundedCornerShape(26.dp),
+            containerColor = if (glass.dark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
+            title = { Text("关闭登录刷新提示") },
+            text = {
+                Text(
+                    "是否下次打开“已完成”页面时也不再提示登录刷新？",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = glass.textMuted,
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    tracker.dismissCompletedBannerForever()
+                    confirmDismissCompletedBanner = false
+                }) {
+                    Text("下次不再提示", fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton({ confirmDismissCompletedBanner = false }) {
+                        Text("取消", color = glass.textMuted)
+                    }
+                    TextButton({
+                        completedBannerHiddenOnce = true
+                        confirmDismissCompletedBanner = false
+                    }) {
+                        Text("仅本次关闭")
+                    }
+                }
             },
         )
     }
@@ -822,7 +867,6 @@ private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
     onResetOverride: (() -> Unit)? = null,
 ) {
     val glass = LocalGlass.current
-    val context = LocalContext.current
     val initStart = initial?.let { parseExamTime(it.startTime) }
     val initEnd = initial?.let { parseExamTime(it.endTime) }
     val hasInitStartClock = initial != null && hasClock(initial.startTime)
@@ -841,6 +885,9 @@ private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
         )
     }
     var location by remember(initial?.key) { mutableStateOf(initial?.location.orEmpty()) }
+    var datePickerOpen by remember { mutableStateOf(false) }
+    var startPickerOpen by remember { mutableStateOf(false) }
+    var endPickerOpen by remember { mutableStateOf(false) }
 
     val validTime = endTime.isAfter(startTime)
     val fieldShape = RoundedCornerShape(18.dp)
@@ -849,13 +896,6 @@ private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
         unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (glass.dark) 0.25f else 0.45f),
         unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
     )
-
-    fun pickDate() {
-        DatePickerDialog(context, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) }, date.year, date.monthValue - 1, date.dayOfMonth).show()
-    }
-    fun pickTime(current: LocalTime, onPicked: (LocalTime) -> Unit) {
-        TimePickerDialog(context, { _, h, min -> onPicked(LocalTime.of(h, min)) }, current.hour, current.minute, true).show()
-    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -878,22 +918,27 @@ private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
                         label = "日期",
                         value = "${date.year}-${"%02d".format(date.monthValue)}-${"%02d".format(date.dayOfMonth)}",
                         icon = Icons.Default.CalendarMonth,
-                        onClick = ::pickDate,
+                        onClick = { datePickerOpen = true },
                         modifier = Modifier.weight(1f),
                     )
                     GlassCapsuleButton("今天", { date = defaultDate })
                     GlassCapsuleButton("明天", { date = defaultDate.plusDays(1) })
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassPickerCapsule("开始", startTime.format(timeFmt), Icons.Default.Schedule, {
-                        pickTime(startTime) { picked ->
-                            startTime = picked
-                            if (!endTime.isAfter(picked)) endTime = picked.plusHours(2).let { if (it.isBefore(picked)) LocalTime.of(23, 55) else it }
-                        }
-                    }, Modifier.weight(1f))
-                    GlassPickerCapsule("结束", endTime.format(timeFmt), Icons.Default.Schedule, {
-                        pickTime(endTime) { endTime = it }
-                    }, Modifier.weight(1f))
+                    GlassPickerCapsule(
+                        label = "开始",
+                        value = startTime.format(timeFmt),
+                        icon = Icons.Default.Schedule,
+                        onClick = { startPickerOpen = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassPickerCapsule(
+                        label = "结束",
+                        value = endTime.format(timeFmt),
+                        icon = Icons.Default.Schedule,
+                        onClick = { endPickerOpen = true },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
                 if (!validTime) Text("结束时间需晚于开始时间", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
@@ -918,6 +963,47 @@ private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
                 }
             }
         }
+    }
+
+    if (datePickerOpen) {
+        GlassDatePickerDialog(
+            initialDate = date,
+            today = defaultDate,
+            title = "选择考试日期",
+            onDismiss = { datePickerOpen = false },
+            onConfirm = { picked ->
+                date = picked
+                datePickerOpen = false
+            },
+        )
+    }
+
+    if (startPickerOpen) {
+        GlassTimePickerDialog(
+            initialTime = startTime,
+            title = "选择开始时间",
+            onDismiss = { startPickerOpen = false },
+            onConfirm = { picked ->
+                startTime = picked
+                if (!endTime.isAfter(picked)) {
+                    endTime = picked.plusHours(2).let { if (it.isBefore(picked)) LocalTime.of(23, 59) else it }
+                }
+                startPickerOpen = false
+            },
+        )
+    }
+
+    if (endPickerOpen) {
+        GlassTimePickerDialog(
+            initialTime = endTime,
+            title = "选择结束时间",
+            referenceStartTime = startTime,
+            onDismiss = { endPickerOpen = false },
+            onConfirm = { picked ->
+                endTime = picked
+                endPickerOpen = false
+            },
+        )
     }
 }
 

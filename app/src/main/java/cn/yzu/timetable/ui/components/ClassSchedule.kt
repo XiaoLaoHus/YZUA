@@ -131,11 +131,15 @@ class DisplayPreferences internal constructor(private val context: Context) {
         private set
     var lastSplashDate by mutableStateOf(prefs.getString(KEY_LAST_SPLASH_DATE, null))
         private set
+    var hitokotoNeverShow by mutableStateOf(prefs.getBoolean(KEY_HITOKOTO_NEVER_SHOW, false))
+        private set
     var customLessons by mutableStateOf(loadCustom())
         private set
 
     fun updateThemeMode(value: ThemeMode) { themeMode = value; prefs.edit().putString(KEY_THEME, value.name).apply() }
     fun updateUpdateCheck(value: Boolean) { updateCheckEnabled = value; prefs.edit().putBoolean(KEY_UPDATE_CHECK, value).apply() }
+    fun updateHitokotoNeverShow(value: Boolean) { hitokotoNeverShow = value; prefs.edit().putBoolean(KEY_HITOKOTO_NEVER_SHOW, value).apply() }
+    fun dismissHitokotoForever() = updateHitokotoNeverShow(true)
     fun markSplashShown(date: LocalDate = LocalDate.now()) {
         val text = date.toString()
         lastSplashDate = text
@@ -163,7 +167,7 @@ class DisplayPreferences internal constructor(private val context: Context) {
 
     companion object {
         internal val instances = java.util.concurrent.ConcurrentHashMap<Context, DisplayPreferences>()
-        const val KEY_WEEKEND = "hide_weekend"; const val KEY_SEASON = ClassReminders.KEY_SEASON; const val KEY_NOTIFY_ASKED = "notification_permission_asked"; const val KEY_DISCLAIMER = "disclaimer_v1_accepted"; const val KEY_THEME = "theme_mode"; const val KEY_UPDATE_CHECK = "update_check_enabled"; const val KEY_CUSTOM = "custom_lessons_v1"; const val KEY_LAST_SPLASH_DATE = "splash_last_shown_date" }
+        const val KEY_WEEKEND = "hide_weekend"; const val KEY_SEASON = ClassReminders.KEY_SEASON; const val KEY_NOTIFY_ASKED = "notification_permission_asked"; const val KEY_DISCLAIMER = "disclaimer_v1_accepted"; const val KEY_THEME = "theme_mode"; const val KEY_UPDATE_CHECK = "update_check_enabled"; const val KEY_CUSTOM = "custom_lessons_v1"; const val KEY_LAST_SPLASH_DATE = "splash_last_shown_date"; const val KEY_HITOKOTO_NEVER_SHOW = "today_hitokoto_never_show" }
 }
 
 internal fun customLessonFromDraft(id: String, d: CustomLessonDraft): ScheduleLesson {

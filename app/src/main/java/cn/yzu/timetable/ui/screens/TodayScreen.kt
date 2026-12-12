@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -121,7 +122,23 @@ private fun classifyEntries(
     val clock by rememberNow()
     val now = previewTime ?: clock
     var settingsOpen by remember { mutableStateOf(false) }
+    var hitokotoHiddenOnce by rememberSaveable { mutableStateOf(false) }
+    var confirmDismissHitokoto by remember { mutableStateOf(false) }
     if (settingsOpen) TodaySettingsSheet { settingsOpen = false }
+    if (confirmDismissHitokoto) {
+        DismissHitokotoDialog(
+            onNeverShowAgain = {
+                prefs.dismissHitokotoForever()
+                confirmDismissHitokoto = false
+            },
+            onDismissOnce = {
+                hitokotoHiddenOnce = true
+                confirmDismissHitokoto = false
+            },
+            onCancel = { confirmDismissHitokoto = false },
+        )
+    }
+    val showHitokoto = !prefs.hitokotoNeverShow && !hitokotoHiddenOnce
     val season = YzuTimetable.season(state.today, prefs.seasonMode)
     val week = state.semester?.weekOn(state.today)
     val mergedLessons = remember(state.lessons, prefs.customLessons) { state.lessons + prefs.customLessons }
@@ -188,6 +205,10 @@ private fun classifyEntries(
         state.semesterReminder?.let { message -> item("reminder") {
             StatusBanner(message, Icons.AutoMirrored.Filled.EventNote, BannerTone.Warning, action = "前往", onAction = onProfile)
         } }
+        if (showHitokoto) {
+            item("hitokoto") { TodayHitokotoCard(onRequestDismiss = { confirmDismissHitokoto = true }) }
+        }
+        item("weather") { TodayWeatherStrip() }
         if (state.loading) item("loading") { LoadingStrip(true) }
         when {
             state.scheduleUpdated == null && entries.isEmpty() -> item("empty") {

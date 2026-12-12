@@ -46,6 +46,9 @@
             android:label="@string/widget_upcoming_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.hihonor.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.huawei.android.launcher.action.UPDATE_WIDGET" />
                 <action android:name="cn.yzu.timetable.widget.REFRESH" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
@@ -55,6 +58,15 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_upcoming_classes_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+            <meta-data
+                android:name="miuiWidgetRefresh"
+                android:value="exposure" />
+            <meta-data
+                android:name="miuiWidgetRefreshMinInterval"
+                android:value="60000" />
         </receiver>
 
         <receiver
@@ -63,10 +75,22 @@
             android:label="@string/widget_upcoming_2x2_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.hihonor.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.huawei.android.launcher.action.UPDATE_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_upcoming_2x2_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+            <meta-data
+                android:name="miuiWidgetRefresh"
+                android:value="exposure" />
+            <meta-data
+                android:name="miuiWidgetRefreshMinInterval"
+                android:value="60000" />
         </receiver>
 
         <receiver
@@ -75,10 +99,22 @@
             android:label="@string/widget_upcoming_1x4_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.hihonor.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.huawei.android.launcher.action.UPDATE_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_upcoming_1x4_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+            <meta-data
+                android:name="miuiWidgetRefresh"
+                android:value="exposure" />
+            <meta-data
+                android:name="miuiWidgetRefreshMinInterval"
+                android:value="60000" />
         </receiver>
 
         <receiver
@@ -87,10 +123,22 @@
             android:label="@string/widget_upcoming_1x2_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.hihonor.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.huawei.android.launcher.action.UPDATE_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_upcoming_1x2_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+            <meta-data
+                android:name="miuiWidgetRefresh"
+                android:value="exposure" />
+            <meta-data
+                android:name="miuiWidgetRefreshMinInterval"
+                android:value="60000" />
         </receiver>
 
         <activity

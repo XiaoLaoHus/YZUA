@@ -9,6 +9,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -72,7 +74,15 @@ val CardShape = RoundedCornerShape(24.dp)
 
 enum class BannerTone { Info, Warning, Error, Success }
 
-@Composable fun StatusBanner(text: String, icon: ImageVector, tone: BannerTone = BannerTone.Info, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
+@Composable fun StatusBanner(
+    text: String,
+    icon: ImageVector,
+    tone: BannerTone = BannerTone.Info,
+    modifier: Modifier = Modifier,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null,
+) {
     val scheme = MaterialTheme.colorScheme
     val glass = LocalGlass.current
     val accent = when (tone) { BannerTone.Info -> scheme.primary; BannerTone.Warning -> glass.warning; BannerTone.Error -> scheme.error; BannerTone.Success -> glass.success }
@@ -84,6 +94,12 @@ enum class BannerTone { Info, Warning, Error, Success }
             Spacer(Modifier.width(12.dp))
             Text(text, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface, modifier = Modifier.weight(1f))
             if (action != null && onAction != null) TextButton(onAction) { Text(action, color = accent) }
+            if (onDismiss != null) {
+                if (action == null || onAction == null) Spacer(Modifier.width(4.dp))
+                IconButton(onDismiss, Modifier.size(28.dp)) {
+                    Icon(Icons.Default.Close, "关闭提示", tint = glass.textFaint, modifier = Modifier.size(16.dp))
+                }
+            }
         }
     }
 }

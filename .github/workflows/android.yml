@@ -41,6 +41,12 @@ jobs:
           set -euo pipefail
           ./gradlew testDebugUnitTest --stacktrace --console=plain 2>&1 | tee gradle-test.log
       - name: Debug APK
+        env:
+          YZUA_QWEATHER_HOST: ${{ secrets.YZUA_QWEATHER_HOST }}
+          YZUA_QWEATHER_KID: ${{ secrets.YZUA_QWEATHER_KID }}
+          YZUA_QWEATHER_SUB: ${{ secrets.YZUA_QWEATHER_SUB }}
+          YZUA_QWEATHER_ISS: ${{ secrets.YZUA_QWEATHER_ISS }}
+          YZUA_QWEATHER_PRIVATE_KEY: ${{ secrets.YZUA_QWEATHER_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           ./gradlew assembleDebug lintDebug --stacktrace --console=plain 2>&1 | tee gradle-build.log
@@ -96,6 +102,11 @@ jobs:
           YZUA_KEYSTORE_PASSWORD: ${{ secrets.YZUA_KEYSTORE_PASSWORD }}
           YZUA_KEY_ALIAS: ${{ secrets.YZUA_KEY_ALIAS }}
           YZUA_KEY_PASSWORD: ${{ secrets.YZUA_KEY_PASSWORD }}
+          YZUA_QWEATHER_HOST: ${{ secrets.YZUA_QWEATHER_HOST }}
+          YZUA_QWEATHER_KID: ${{ secrets.YZUA_QWEATHER_KID }}
+          YZUA_QWEATHER_SUB: ${{ secrets.YZUA_QWEATHER_SUB }}
+          YZUA_QWEATHER_ISS: ${{ secrets.YZUA_QWEATHER_ISS }}
+          YZUA_QWEATHER_PRIVATE_KEY: ${{ secrets.YZUA_QWEATHER_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           chmod +x gradlew

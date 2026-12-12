@@ -89,7 +89,7 @@ private val dayOptions = listOf("今天", "明天", "后天")
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PeriodCapsule("开始", start, { start = it; if (end < it) end = it }, Modifier.weight(1f))
-                PeriodCapsule("结束", end, { end = it.coerceAtLeast(start) }, Modifier.weight(1f))
+                PeriodCapsule("结束", end, { end = it.coerceAtLeast(start) }, Modifier.weight(1f), minPeriod = start)
             }
         }
         LoadingStrip(loading)
@@ -121,19 +121,35 @@ private val dayOptions = listOf("今天", "明天", "后天")
 @Composable private fun OptionCapsule(label: String, value: String, options: List<String>, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
+    val enabled = options.isNotEmpty()
     Box(modifier) {
-        Row(Modifier.fillMaxWidth().height(50.dp).pressScale(interaction, 0.96f).clip(CircleShape).liquidGlass(CircleShape, strong = true)
-            .clickable(interaction, ripple(color = MaterialTheme.colorScheme.primary), role = Role.Button, onClick = { open = options.isNotEmpty() })
-            .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(50.dp).pressScale(interaction, 0.96f).clip(CircleShape).liquidGlass(CircleShape, strong = true)
+                .clickable(interaction, ripple(color = MaterialTheme.colorScheme.primary), enabled = enabled, role = Role.Button, onClick = { open = true })
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.labelSmall, color = LocalGlass.current.textFaint)
                 Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.Default.ArrowDropDown, null, tint = LocalGlass.current.textMuted, modifier = Modifier.size(20.dp))
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                null,
+                tint = if (enabled) LocalGlass.current.textMuted else LocalGlass.current.textFaint.copy(alpha = 0.5f),
+                modifier = Modifier.size(20.dp),
+            )
         }
-        DropdownMenu(open, { open = false }, modifier = Modifier.widthIn(min = 180.dp)) {
-            options.forEach { o -> DropdownMenuItem(text = { Text(o) }, onClick = { onSelect(o); open = false }) }
-        }
+    }
+    if (open) {
+        GlassOptionPickerDialog(
+            title = "选择$label",
+            options = options,
+            selected = value.takeIf { it in options },
+            onDismiss = { open = false },
+            onSelect = onSelect,
+        )
     }
 }
 

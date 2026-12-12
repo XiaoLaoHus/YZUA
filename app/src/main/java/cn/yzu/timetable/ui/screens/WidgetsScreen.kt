@@ -1,7 +1,11 @@
 package cn.yzu.timetable.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -10,13 +14,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.yzu.timetable.data.AcademicSnapshot
@@ -25,21 +32,26 @@ import cn.yzu.timetable.ui.components.*
 import cn.yzu.timetable.ui.theme.LocalGlass
 import cn.yzu.timetable.ui.theme.TabularNumbers
 import cn.yzu.timetable.ui.theme.liquidGlass
+import cn.yzu.timetable.ui.theme.pressScale
+import cn.yzu.timetable.widget.RomWidgetAdapter
+import cn.yzu.timetable.widget.RomWidgetProfile
 import cn.yzu.timetable.widget.UpcomingClassesWidgetProvider
 import cn.yzu.timetable.widget.UpcomingWidgetData
 import cn.yzu.timetable.widget.UpcomingWidgetState
 import cn.yzu.timetable.widget.WidgetLessonRow
 import cn.yzu.timetable.widget.WidgetSize
-import java.time.LocalDateTime
 
-/** 桌面小组件引导与一键添加页：严格遵循液态玻璃视觉体系，提供 1×2、1×4、2×2、4×2 四种尺寸预览与快捷添加。 */
+/** 桌面小组件引导与一键添加页：适配主流国产桌面，提供系统专属引导、自启动放行及 1×2 / 1×4 / 2×2 / 4×2 实时液态玻璃预览。 */
 @Composable fun WidgetsScreen(state: AppUiState, onBack: () -> Unit) {
     val context = LocalContext.current
-    val glass = LocalGlass.current
     val prefs = LocalDisplayPreferences.current
     val examTracker = rememberExamTrackerStore()
     val nowTime = rememberNow().value
     val now = state.today.atTime(nowTime)
+
+    val detectedProfile = remember { RomWidgetAdapter.currentProfile() }
+    var selectedRom by remember { mutableStateOf(detectedProfile.rom) }
+    val activeProfile = remember(selectedRom) { RomWidgetAdapter.profileFor(selectedRom) }
 
     val previewState = remember(state.lessons, state.exams, state.semester, state.periods, state.scheduleUpdated, prefs.customLessons, prefs.seasonMode, examTracker.customExams, examTracker.examOverrides, now) {
         val snapshot = AcademicSnapshot(
@@ -64,8 +76,14 @@ import java.time.LocalDateTime
 
     fun pin(size: WidgetSize) {
         val requested = UpcomingClassesWidgetProvider.requestPin(context, size)
-        val message = if (requested) "请在系统弹窗中确认添加「${size.gridLabel}」小组件到桌面"
-        else "当前桌面不支持直接弹窗添加，请按页面下方步骤手动从桌面小组件列表添加「YZUA 待上课程 (${size.gridLabel})」"
+        val message = when {
+            requested && detectedProfile.supportsDirectPin ->
+                "请在系统弹窗中确认添加「${size.gridLabel}」小组件到桌面"
+            requested ->
+                "已发起添加「${size.gridLabel}」请求；若未弹窗，请在桌面通过「${detectedProfile.widgetTerm}」找到 YZUA 添加"
+            else ->
+                "${detectedProfile.displayName}不支持直接弹窗添加，请按上方引导从桌面「${detectedProfile.widgetTerm}」添加「YZUA 待上课程 (${size.gridLabel})」"
+        }
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
     }
 
@@ -75,18 +93,31 @@ import java.time.LocalDateTime
     ) {
         SubPageHeader("桌面小组件", "在桌面一眼查看待上课程与当日考试", onBack)
 
-        GlassCard(Modifier.fillMaxWidth(), tint = MaterialTheme.colorScheme.primary.copy(alpha = if (glass.dark) 0.14f else 0.08f), contentPadding = PaddingValues(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Widgets, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(10.dp))
-                Text("如何添加到桌面", style = MaterialTheme.typography.titleMedium)
-            }
-            Spacer(Modifier.height(10.dp))
-            GuideStep("1", "在下方挑选喜欢的尺寸，点击「添加到桌面」按钮尝试一键放置。")
-            Spacer(Modifier.height(6.dp))
-            GuideStep("2", "若手机桌面（如部分国产系统或鸿蒙桌面）未弹出确认窗，可返回桌面长按空白处 → 选择「小组件 / 窗口小工具 / 服务卡片」→ 找到 YZUA 并拖动到桌面。")
-            Spacer(Modifier.height(6.dp))
-            GuideStep("3", "小组件完全离线读取本机课表，会在上下课节点自动刷新，也可点小组件右上角图标手动刷新。")
+        RomAdaptationCard(
+            detectedProfile = detectedProfile,
+            activeProfile = activeProfile,
+            onSelectRom = { selectedRom = it.rom },
+            onRefreshNow = {
+                UpcomingClassesWidgetProvider.refreshAll(context)
+                val count = UpcomingClassesWidgetProvider.activeWidgetCount(context)
+                val feedback = if (count > 0) "已立即刷新 $count 个桌面小部件"
+                else "已触发刷新（若桌面尚未放置，可在下方挑选尺寸添加）"
+                Toast.makeText(context, feedback, Toast.LENGTH_SHORT).show()
+            },
+            onOpenAutoStart = {
+                val opened = RomWidgetAdapter.openAutoStartOrAppSettings(context)
+                if (!opened) {
+                    Toast.makeText(context, "未能自动打开系统设置，请手动前往应用信息放行自启动与省电策略", Toast.LENGTH_LONG).show()
+                }
+            },
+        )
+
+        if (!detectedProfile.supportsDirectPin) {
+            StatusBanner(
+                text = "当前为 ${detectedProfile.displayName}，系统通常限制应用内弹窗添加；建议按上方步骤从「${detectedProfile.widgetTerm}」手动拖放到桌面。",
+                icon = Icons.Default.Info,
+                tone = BannerTone.Info,
+            )
         }
 
         SectionLabel("可选尺寸", trailing = "4 种规格")
@@ -94,6 +125,201 @@ import java.time.LocalDateTime
         WidgetSize.entries.forEach { size ->
             WidgetOptionCard(size = size, preview = previewState, onAdd = { pin(size) })
         }
+    }
+}
+
+@Composable private fun RomAdaptationCard(
+    detectedProfile: RomWidgetProfile,
+    activeProfile: RomWidgetProfile,
+    onSelectRom: (RomWidgetProfile) -> Unit,
+    onRefreshNow: () -> Unit,
+    onOpenAutoStart: () -> Unit,
+) {
+    val glass = LocalGlass.current
+    val primary = MaterialTheme.colorScheme.primary
+
+    GlassCard(
+        Modifier.fillMaxWidth(),
+        tint = primary.copy(alpha = if (glass.dark) 0.14f else 0.08f),
+        contentPadding = PaddingValues(18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(primary.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.Widgets, null, tint = primary, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "已识别当前系统：${detectedProfile.displayName}（${detectedProfile.widgetTerm}）",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "已适配圆角防裁切与多网格缩放，可切换查看各品牌添加路径",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = glass.textMuted,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RomWidgetAdapter.allProfiles.forEach { profile ->
+                RomSelectorChip(
+                    label = if (profile.rom == detectedProfile.rom) "${profile.shortLabel}·本机" else profile.shortLabel,
+                    selected = profile.rom == activeProfile.rom,
+                    onClick = { onSelectRom(profile) },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                activeProfile.displayName,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            InfoChip(activeProfile.widgetTerm)
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        activeProfile.steps.forEachIndexed { index, step ->
+            if (index > 0) Spacer(Modifier.height(6.dp))
+            GuideStep((index + 1).toString(), step)
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(primary.copy(alpha = if (glass.dark) 0.14f else 0.08f))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(Icons.Default.Bolt, null, tint = primary, modifier = Modifier.padding(top = 1.dp).size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text("后台刷新建议", style = MaterialTheme.typography.labelMedium, color = primary, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
+                Text(activeProfile.refreshTip, style = MaterialTheme.typography.bodySmall, color = glass.textMuted)
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CompactGlassActionButton(
+                text = "立即刷新已添加小部件",
+                icon = Icons.Default.Refresh,
+                onClick = onRefreshNow,
+                modifier = Modifier.weight(1f),
+            )
+            CompactGlassActionButton(
+                text = "放行自启动 / 省电",
+                icon = Icons.Default.Tune,
+                onClick = onOpenAutoStart,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable private fun RomSelectorChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val glass = LocalGlass.current
+    val primary = MaterialTheme.colorScheme.primary
+    val interaction = remember { MutableInteractionSource() }
+    val textColor by animateColorAsState(
+        if (selected) primary else glass.textMuted,
+        label = "romChipText",
+    )
+    val baseModifier = Modifier
+        .pressScale(interaction, 0.95f)
+        .clip(CircleShape)
+    val surfaceModifier = if (selected) {
+        baseModifier.liquidGlass(
+            CircleShape,
+            strong = true,
+            cornerRadius = 18.dp,
+            tint = primary.copy(alpha = if (glass.dark) 0.24f else 0.12f),
+        )
+    } else {
+        baseModifier.background(glass.fill)
+    }
+
+    Box(
+        surfaceModifier
+            .clickable(interaction, ripple(color = primary), role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = textColor,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable private fun CompactGlassActionButton(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier
+            .heightIn(min = 56.dp)
+            .pressScale(interaction)
+            .clip(shape)
+            .liquidGlass(shape, strong = true, cornerRadius = 18.dp)
+            .clickable(interaction, ripple(color = color), role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

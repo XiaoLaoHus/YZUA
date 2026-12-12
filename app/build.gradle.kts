@@ -11,10 +11,31 @@ android { namespace = "cn.yzu.timetable"; compileSdk = 35
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    defaultConfig { applicationId = "cn.yzu.timetable"; minSdk = 26; targetSdk = 35; versionCode = 250; versionName = "2.5.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
-    // 正式签名：从环境变量（CI）或未纳入版本控制的 local.properties 读取，仓库中不保存任何密钥。
+    // 正式签名与可选和风天气凭据：从环境变量（CI）或未纳入版本控制的 local.properties 读取，仓库中不保存任何密钥。
     val localProps = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
     fun secret(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() } ?: localProps.getProperty(name)?.takeIf { it.isNotBlank() }
+    fun javaStringLiteral(value: String?): String = buildString {
+        append('"')
+        (value ?: "").forEach { ch ->
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
+        }
+        append('"')
+    }
+    defaultConfig {
+        applicationId = "cn.yzu.timetable"; minSdk = 26; targetSdk = 35; versionCode = 300; versionName = "3.0.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "QWEATHER_HOST", javaStringLiteral(secret("YZUA_QWEATHER_HOST")))
+        buildConfigField("String", "QWEATHER_KID", javaStringLiteral(secret("YZUA_QWEATHER_KID")))
+        buildConfigField("String", "QWEATHER_SUB", javaStringLiteral(secret("YZUA_QWEATHER_SUB")))
+        buildConfigField("String", "QWEATHER_ISS", javaStringLiteral(secret("YZUA_QWEATHER_ISS")))
+        buildConfigField("String", "QWEATHER_PRIVATE_KEY", javaStringLiteral(secret("YZUA_QWEATHER_PRIVATE_KEY")))
+    }
     val releaseStore = secret("YZUA_KEYSTORE_FILE")
     signingConfigs {
         if (releaseStore != null) create("release") {

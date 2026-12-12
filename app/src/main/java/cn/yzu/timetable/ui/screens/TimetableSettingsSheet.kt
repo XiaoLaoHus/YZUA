@@ -143,25 +143,39 @@ private val fieldShape = RoundedCornerShape(18.dp)
         ))
 }
 
-/** 玻璃胶囊下拉，用于节次选择。 */
-@Composable internal fun PeriodCapsule(label: String, value: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+/** 玻璃胶囊节次选择入口，点击弹出液态玻璃节次网格选择器（含扬大上课时间）。 */
+@Composable internal fun PeriodCapsule(
+    label: String,
+    value: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    minPeriod: Int = 1,
+) {
+    val prefs = LocalDisplayPreferences.current
+    val season = remember(prefs.seasonMode) { YzuTimetable.season(java.time.LocalDate.now(), prefs.seasonMode) }
     var open by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     Box(modifier) {
-        Row(Modifier.fillMaxWidth().height(48.dp).pressScale(interaction, 0.96f).clip(CircleShape).liquidGlass(CircleShape, strong = true)
-            .clickable(interaction, glassRippleLocal(), role = Role.Button, onClick = { open = true }).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(48.dp).pressScale(interaction, 0.96f).clip(CircleShape).liquidGlass(CircleShape, strong = true)
+                .clickable(interaction, glassRippleLocal(), role = Role.Button, onClick = { open = true }).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = LocalGlass.current.textMuted)
-            Text("第 $value 节", style = MaterialTheme.typography.titleSmall.merge(TabularNumbers))
-            Icon(Icons.Default.ArrowDropDown, null, tint = LocalGlass.current.textMuted, modifier = Modifier.size(18.dp))
+            Text("第 $value 节", style = MaterialTheme.typography.titleSmall.merge(TabularNumbers), modifier = Modifier.weight(1f))
+            Icon(Icons.Default.KeyboardArrowDown, null, tint = LocalGlass.current.textMuted, modifier = Modifier.size(18.dp))
         }
-        DropdownMenu(open, { open = false }, modifier = Modifier.width(150.dp)) {
-            (1..12).forEach { p ->
-                DropdownMenuItem(text = { Text("第 $p 节", style = MaterialTheme.typography.bodyLarge.merge(TabularNumbers)) },
-                    onClick = { onSelect(p); open = false },
-                    trailingIcon = if (p == value) {{ Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp)) }} else null)
-            }
-        }
+    }
+    if (open) {
+        GlassPeriodPickerDialog(
+            title = "选择${label}节次",
+            selected = value,
+            minPeriod = minPeriod,
+            season = season,
+            onDismiss = { open = false },
+            onSelect = onSelect,
+        )
     }
 }
 
@@ -196,7 +210,7 @@ private val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
         GlassField(name, { name = it }, "课程名称")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PeriodCapsule("开始", start, { start = it; if (end < it) end = it }, Modifier.weight(1f))
-            PeriodCapsule("结束", end, { end = it.coerceAtLeast(start) }, Modifier.weight(1f))
+            PeriodCapsule("结束", end, { end = it.coerceAtLeast(start) }, Modifier.weight(1f), minPeriod = start)
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("星期", style = MaterialTheme.typography.titleSmall, color = glass.textMuted)

@@ -37,33 +37,108 @@ import java.time.temporal.TemporalAdjusters
 private fun LocalDate.monday(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 private fun LocalDate.md() = "${monthValue}月${dayOfMonth}日"
 
-/** 推荐值：第一学期开学周通常包含 9 月 1 日；第二学期不猜测，只沿用已有日期。 */
-private data class CalibrationGuess(val firstTerm: Boolean, val september: LocalDate, val first: LocalDate?, val last: LocalDate?)
+internal data class CalibrationGuess(
+    val firstTerm: Boolean,
+    val termYear: Int,
+    val recommendedFirst: LocalDate,
+    val recommendedWeeks: Int,
+    val lanternFestival: LocalDate?,
+    val first: LocalDate,
+    val last: LocalDate,
+)
 
-private fun guess(today: LocalDate, semester: SemesterDates?): CalibrationGuess {
-    val firstTerm = today.monthValue >= 7 || today.monthValue == 1
-    val september = LocalDate.of(if (today.monthValue == 1) today.year - 1 else today.year, 9, 1).monday()
-    val existing = runCatching { semester?.let { it.start() to it.end() } }.getOrNull()
-    val first = when {
-        existing != null && semester?.confirmed == true -> existing.first
-        firstTerm -> september
-        else -> existing?.first
+/**
+ * 扬州大学校历智能预选策略（纯 JVM 函数，便于单元测试）：
+ * - 下半年度（第一学期/秋季，7–12 月及次年 1 月）：包含 9 月 1 日的周作为首周，建议 20 周；
+ * - 上半年度（第二学期/春季，2–6 月）：中国农历元宵节（正月十五）所在周的下一周作为首周，建议 19 周；
+ * - 若已保存且已确认的学期日期仍覆盖今天，则沿用用户设置；否则自动预选当前学期建议范围。
+ */
+internal object SemesterCalibrationPolicy {
+    const val AUTUMN_WEEKS = 20
+    const val SPRING_WEEKS = 19
+
+    /** 2020–2050 年中国农历元宵节（正月十五）精确公历日期表（按东八区 GB/T 33661-2017 校验）。 */
+    private val LANTERN_FESTIVALS: Map<Int, LocalDate> = mapOf(
+        2020 to LocalDate.of(2020, 2, 8),
+        2021 to LocalDate.of(2021, 2, 26),
+        2022 to LocalDate.of(2022, 2, 15),
+        2023 to LocalDate.of(2023, 2, 5),
+        2024 to LocalDate.of(2024, 2, 24),
+        2025 to LocalDate.of(2025, 2, 12),
+        2026 to LocalDate.of(2026, 3, 3),
+        2027 to LocalDate.of(2027, 2, 20),
+        2028 to LocalDate.of(2028, 2, 9),
+        2029 to LocalDate.of(2029, 2, 27),
+        2030 to LocalDate.of(2030, 2, 17),
+        2031 to LocalDate.of(2031, 2, 6),
+        2032 to LocalDate.of(2032, 2, 25),
+        2033 to LocalDate.of(2033, 2, 14),
+        2034 to LocalDate.of(2034, 3, 5),
+        2035 to LocalDate.of(2035, 2, 22),
+        2036 to LocalDate.of(2036, 2, 11),
+        2037 to LocalDate.of(2037, 3, 1),
+        2038 to LocalDate.of(2038, 2, 18),
+        2039 to LocalDate.of(2039, 2, 7),
+        2040 to LocalDate.of(2040, 2, 26),
+        2041 to LocalDate.of(2041, 2, 15),
+        2042 to LocalDate.of(2042, 2, 5),
+        2043 to LocalDate.of(2043, 2, 24),
+        2044 to LocalDate.of(2044, 2, 13),
+        2045 to LocalDate.of(2045, 3, 3),
+        2046 to LocalDate.of(2046, 2, 20),
+        2047 to LocalDate.of(2047, 2, 9),
+        2048 to LocalDate.of(2048, 2, 28),
+        2049 to LocalDate.of(2049, 2, 16),
+        2050 to LocalDate.of(2050, 2, 6),
+    )
+
+    fun lanternFestival(year: Int): LocalDate? = LANTERN_FESTIVALS[year]
+
+    fun springStartMonday(year: Int): LocalDate {
+        val lantern = lanternFestival(year)
+        return if (lantern != null) {
+            lantern.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).plusWeeks(1)
+        } else {
+            LocalDate.of(year, 2, 24).monday()
+        }
     }
-    val last = when {
-        existing != null && semester?.confirmed == true && existing.first == first -> existing.second.monday()
-        first != null -> first.plusWeeks(19)
-        else -> null
+
+    fun autumnStartMonday(year: Int): LocalDate =
+        LocalDate.of(year, 9, 1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+    fun guess(today: LocalDate, semester: SemesterDates?): CalibrationGuess {
+        val firstTerm = today.monthValue >= 7 || today.monthValue == 1
+        val termYear = if (firstTerm && today.monthValue == 1) today.year - 1 else today.year
+        val lantern = if (firstTerm) null else lanternFestival(termYear)
+        val recommendedFirst = if (firstTerm) autumnStartMonday(termYear) else springStartMonday(termYear)
+        val recommendedWeeks = if (firstTerm) AUTUMN_WEEKS else SPRING_WEEKS
+
+        val existing = runCatching { semester?.let { it.start() to it.end() } }.getOrNull()
+        val validExisting = existing?.takeIf {
+            semester?.confirmed == true && !today.isBefore(it.first) && !today.isAfter(it.second)
+        }
+
+        val first = validExisting?.first ?: recommendedFirst
+        val last = validExisting?.second?.monday()
+            ?: recommendedFirst.plusWeeks((recommendedWeeks - 1).toLong())
+        return CalibrationGuess(
+            firstTerm = firstTerm,
+            termYear = termYear,
+            recommendedFirst = recommendedFirst,
+            recommendedWeeks = recommendedWeeks,
+            lanternFestival = lantern,
+            first = first,
+            last = last,
+        )
     }
-    return CalibrationGuess(firstTerm, september, first, last)
 }
 
 /** 全屏日历标定页，作为 AppRoot 的覆盖层显示。 */
 @Composable fun SemesterCalibrationScreen(today: LocalDate, semester: SemesterDates?, error: String?, onSave: (String, String) -> Boolean, onDismiss: () -> Unit) {
-    val initial = remember(today, semester) { guess(today, semester) }
+    val initial = remember(today, semester) { SemesterCalibrationPolicy.guess(today, semester) }
     var step by remember { mutableIntStateOf(0) }
     var first by remember { mutableStateOf(initial.first) }
     var last by remember { mutableStateOf(initial.last) }
-    val glass = LocalGlass.current
     androidx.activity.compose.BackHandler(onBack = onDismiss)
     run {
         AmbientBackground {
@@ -80,9 +155,10 @@ private fun guess(today: LocalDate, semester: SemesterDates?): CalibrationGuess 
                         .background(if (i <= step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))) }
                 }
                 val hint = when {
-                    step == 1 -> "已按 20 周给出建议。请对照学校校历，点选本学期最后一周（通常是考试周）。"
-                    initial.firstTerm -> "第一学期开学周通常包含 9 月 1 日，已为你预选这一周；如学校校历不同，直接点选其他周。"
-                    else -> "第二学期开学时间每年不同，请对照学校校历，点选开学第一周（以周一为准）。"
+                    step == 1 -> "已按校历建议 ${initial.recommendedWeeks} 周给出预选。请对照学校校历，点选本学期最后一周（通常是考试周）。"
+                    initial.firstTerm -> "检测到当前处于下半年度（秋季学期），已参考校历预选包含 9 月 1 日的周作为首周；如有差异可直接点选其他周。"
+                    initial.lanternFestival != null -> "检测到当前处于上半年度（春季学期），已参考校历预选元宵节（${initial.lanternFestival.md()}）的下一周作为首周；如有差异可直接点选其他周。"
+                    else -> "检测到当前处于上半年度（春季学期），已参考校历预选 2 月下旬的周作为首周；如有差异可直接点选其他周。"
                 }
                 StatusBanner(hint, Icons.Default.Lightbulb, modifier = Modifier.padding(horizontal = 16.dp))
                 AnimatedContent(step, Modifier.weight(1f), transitionSpec = {
@@ -91,25 +167,41 @@ private fun guess(today: LocalDate, semester: SemesterDates?): CalibrationGuess 
                         (slideOutHorizontally(spring(dampingRatio = 0.85f, stiffness = 320f)) { -it * dir / 3 } + fadeOut())
                 }, label = "calibrationStep") { s ->
                     if (s == 0) {
-                        val anchor = first ?: if (initial.firstTerm) initial.september else LocalDate.of(if (today.monthValue >= 7) today.year + 1 else today.year, 2, 1)
-                        val months = (-1..3).map { YearMonth.from(anchor).plusMonths(it.toLong()) }
+                        val anchor = YearMonth.from(initial.recommendedFirst)
+                        val months = (-1..3).map { anchor.plusMonths(it.toLong()) }
                         MonthList(months, initialIndex = 1) { month ->
-                            CalendarMonth(month, today, selectStart = first, selectEnd = null, rangeStart = null, candidate = initial.september.takeIf { initial.firstTerm },
-                                onPick = { first = it; last = it.plusWeeks(19) })
+                            CalendarMonth(
+                                month = month,
+                                today = today,
+                                selectStart = first,
+                                selectEnd = null,
+                                rangeStart = null,
+                                candidate = initial.recommendedFirst,
+                                onPick = {
+                                    first = it
+                                    last = it.plusWeeks((initial.recommendedWeeks - 1).toLong())
+                                },
+                            )
                         }
                     } else {
-                        val start = first ?: today.monday()
+                        val start = first
                         val months = (0..7).map { YearMonth.from(start).plusMonths(it.toLong()) }
-                        val target = last?.let { l -> months.indexOfFirst { it == YearMonth.from(l) }.coerceAtLeast(0) } ?: 0
+                        val target = months.indexOfFirst { it == YearMonth.from(last) }.coerceAtLeast(0)
                         MonthList(months, initialIndex = (target - 1).coerceAtLeast(0)) { month ->
-                            CalendarMonth(month, today, selectStart = last, selectEnd = null, rangeStart = start, candidate = null,
-                                onPick = { picked -> last = if (picked.isBefore(start)) start else picked })
+                            CalendarMonth(
+                                month = month,
+                                today = today,
+                                selectStart = last,
+                                selectEnd = null,
+                                rangeStart = start,
+                                candidate = null,
+                                onPick = { picked -> last = if (picked.isBefore(start)) start else picked },
+                            )
                         }
                     }
                 }
                 CalibrationFooter(step, first, last, error, onBack = { step = 0 }, onNext = { step = 1 }, onSave = {
-                    val f = first; val l = last
-                    if (f != null && l != null && onSave(f.toString(), l.plusDays(6).toString())) onDismiss()
+                    if (onSave(first.toString(), last.plusDays(6).toString())) onDismiss()
                 })
             }
         }
@@ -157,15 +249,23 @@ private val weekHeads = listOf("一", "二", "三", "四", "五", "六", "日")
                 (0..6).forEach { offset ->
                     val day = monday.plusDays(offset.toLong())
                     val inMonth = YearMonth.from(day) == month
+                    val isSeptFirst = day.monthValue == 9 && day.dayOfMonth == 1
+                    val isLantern = day == SemesterCalibrationPolicy.lanternFestival(day.year)
+                    val isMilestone = isSeptFirst || isLantern
                     val color = when {
                         selected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = if (inMonth) 1f else 0.55f)
                         !inMonth -> glass.textFaint.copy(alpha = 0.5f)
                         day == today -> primary
+                        isMilestone -> glass.warning
                         else -> MaterialTheme.colorScheme.onSurface
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Text("${day.dayOfMonth}", color = color, style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers),
-                            fontWeight = if (day == today || (day.monthValue == 9 && day.dayOfMonth == 1)) FontWeight.Bold else FontWeight.Normal)
+                        Text(
+                            "${day.dayOfMonth}",
+                            color = color,
+                            style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers),
+                            fontWeight = if (day == today || isMilestone) FontWeight.Bold else FontWeight.Normal,
+                        )
                     }
                 }
             }

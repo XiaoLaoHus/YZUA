@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_glass_bg"
+    android:clipToOutline="true"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:paddingStart="11dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="11dp"
+    android:paddingBottom="10dp"
+    tools:targetApi="s">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -19,6 +25,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="12月10日"
             android:textColor="@color/widget_text_primary"
@@ -29,12 +36,16 @@
             android:id="@+id/widget_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
             android:background="@drawable/widget_chip_bg"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
+            android:maxWidth="76dp"
             android:paddingStart="7dp"
-            android:paddingTop="2dp"
+            android:paddingTop="3dp"
             android:paddingEnd="7dp"
-            android:paddingBottom="2dp"
+            android:paddingBottom="3dp"
             android:text="待上"
             android:textColor="@color/widget_primary"
             android:textSize="10sp"
@@ -56,18 +67,22 @@
         android:id="@+id/widget_row_1"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="7dp"
         android:layout_weight="1"
         android:background="@drawable/widget_item_ongoing_bg"
         android:gravity="center_vertical"
         android:orientation="vertical"
-        android:padding="10dp">
+        android:paddingStart="9dp"
+        android:paddingTop="7dp"
+        android:paddingEnd="9dp"
+        android:paddingBottom="7dp">
 
         <TextView
             android:id="@+id/widget_status_1"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="进行中"
             android:textColor="@color/widget_primary"
@@ -80,6 +95,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
             android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:lineSpacingMultiplier="1.05"
             android:maxLines="2"
             android:text="高等数学"
             android:textColor="@color/widget_text_primary"
@@ -92,8 +109,64 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
             android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:lineSpacingMultiplier="1.05"
             android:maxLines="2"
             android:text="08:00–09:40 · 文津楼 N104"
+            android:textColor="@color/widget_text_muted"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- 拖高 2×3 / 2×4 时自动展示第二门课程 -->
+    <LinearLayout
+        android:id="@+id/widget_row_2"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_item_glass_bg"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingStart="9dp"
+        android:paddingTop="7dp"
+        android:paddingEnd="9dp"
+        android:paddingBottom="7dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/widget_status_2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text=""
+            android:textColor="@color/widget_text_muted"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_title_2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text=""
+            android:textColor="@color/widget_text_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_meta_2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text=""
             android:textColor="@color/widget_text_muted"
             android:textSize="11sp" />
     </LinearLayout>
@@ -102,10 +175,11 @@
         android:id="@+id/widget_more"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="5dp"
         android:ellipsize="end"
+        android:includeFontPadding="false"
         android:maxLines="1"
-        android:text="下一节：大学物理"
+        android:text="随后：大学物理"
         android:textColor="@color/widget_text_faint"
         android:textSize="10sp" />
 </LinearLayout>

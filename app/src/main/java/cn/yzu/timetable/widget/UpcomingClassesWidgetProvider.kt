@@ -21,6 +21,7 @@ import cn.yzu.timetable.ui.components.loadSavedCustomLessons
 import java.io.File
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicLong
 
 enum class WidgetSize(
     val title: String,
@@ -34,17 +35,29 @@ enum class WidgetSize(
     Large4x2("标准列表", "4×2", "完整展示日期、教学周与今日多门待上课程", UpcomingClassesWidgetProvider::class.java),
 }
 
-/** 共享基类：支持 1×2、1×4、2×2、4×2 四种液态玻璃桌面小组件统一刷新与自动边界调度。 */
+internal data class WidgetLayoutPlan(
+    val maxRows: Int,
+    val showSecondSquareCard: Boolean = false,
+    val showSquareFooter: Boolean = true,
+)
+
+/** 共享基类：支持 1×2、1×4、2×2、4×2 四种液态玻璃桌面小组件统一刷新与国产桌面曝光广播适配。 */
 abstract class BaseUpcomingWidgetProvider(private val size: WidgetSize) : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            UpcomingClassesWidgetProvider.ACTION_REFRESH,
+            UpcomingClassesWidgetProvider.ACTION_REFRESH ->
+                UpcomingClassesWidgetProvider.refreshAll(context)
+            UpcomingClassesWidgetProvider.ACTION_MIUI_UPDATE,
+            UpcomingClassesWidgetProvider.ACTION_HONOR_UPDATE,
+            UpcomingClassesWidgetProvider.ACTION_HUAWEI_UPDATE,
+            Intent.ACTION_USER_PRESENT,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED,
-            Intent.ACTION_BOOT_COMPLETED -> UpcomingClassesWidgetProvider.refreshAll(context)
+            Intent.ACTION_BOOT_COMPLETED ->
+                UpcomingClassesWidgetProvider.refreshAllDebounced(context)
         }
     }
 
@@ -53,7 +66,13 @@ abstract class BaseUpcomingWidgetProvider(private val size: WidgetSize) : AppWid
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
-        UpcomingClassesWidgetProvider.updateForSize(context.applicationContext, appWidgetManager, size, intArrayOf(appWidgetId))
+        UpcomingClassesWidgetProvider.updateForSize(
+            app = context.applicationContext,
+            manager = appWidgetManager,
+            size = size,
+            ids = intArrayOf(appWidgetId),
+            overrideOptions = newOptions,
+        )
     }
 
     override fun onDisabled(context: Context) {
@@ -70,7 +89,14 @@ class UpcomingClassesWidgetProvider : BaseUpcomingWidgetProvider(WidgetSize.Larg
 
     companion object {
         const val ACTION_REFRESH = "cn.yzu.timetable.widget.REFRESH"
+        const val ACTION_MIUI_UPDATE = "miui.appwidget.action.APPWIDGET_UPDATE"
+        const val ACTION_HONOR_UPDATE = "com.hihonor.appwidget.action.APPWIDGET_UPDATE"
+        const val ACTION_HUAWEI_UPDATE = "com.huawei.android.launcher.action.UPDATE_WIDGET"
+
         private const val REFRESH_ALARM_CODE = 20269
+        internal const val BROADCAST_DEBOUNCE_MS = 2_000L
+
+        private val lastRefreshElapsedMs = AtomicLong(Long.MIN_VALUE)
 
         private data class RowIds(val root: Int, val bar: Int, val title: Int, val status: Int, val meta: Int)
 
@@ -80,7 +106,68 @@ class UpcomingClassesWidgetProvider : BaseUpcomingWidgetProvider(WidgetSize.Larg
             RowIds(R.id.widget_row_3, R.id.widget_bar_3, R.id.widget_title_3, R.id.widget_status_3, R.id.widget_meta_3),
         )
 
+        private fun nowElapsedMs(): Long = System.nanoTime() / 1_000_000L
+
+        internal fun shouldRunDebouncedRefresh(
+            nowMs: Long,
+            windowMs: Long = BROADCAST_DEBOUNCE_MS,
+        ): Boolean {
+            while (true) {
+                val prev = lastRefreshElapsedMs.get()
+                if (prev != Long.MIN_VALUE && nowMs - prev in 0L until windowMs) {
+                    return false
+                }
+                if (lastRefreshElapsedMs.compareAndSet(prev, nowMs)) {
+                    return true
+                }
+            }
+        }
+
+        internal fun resetDebounceForTest() {
+            lastRefreshElapsedMs.set(Long.MIN_VALUE)
+        }
+
+        /** 根据当前小部件容器高度动态决定展示条数，兼容 4 列/5 列/无字模式及拖大变形。 */
+        internal fun resolveLayoutPlan(
+            size: WidgetSize,
+            minHeightDp: Int,
+            maxHeightDp: Int,
+        ): WidgetLayoutPlan {
+            val effectiveHeight = when {
+                maxHeightDp > 0 && minHeightDp > 0 -> maxOf(minHeightDp, maxHeightDp)
+                maxHeightDp > 0 -> maxHeightDp
+                minHeightDp > 0 -> minHeightDp
+                else -> 0
+            }
+            return when (size) {
+                WidgetSize.Large4x2 -> {
+                    val rows = when {
+                        minHeightDp >= 210 || effectiveHeight >= 225 -> 3
+                        effectiveHeight in 1..115 -> 1
+                        else -> 2
+                    }
+                    WidgetLayoutPlan(maxRows = rows)
+                }
+                WidgetSize.Square2x2 -> when {
+                    minHeightDp >= 200 || effectiveHeight >= 215 ->
+                        WidgetLayoutPlan(maxRows = 3, showSecondSquareCard = true, showSquareFooter = true)
+                    effectiveHeight in 1..104 ->
+                        WidgetLayoutPlan(maxRows = 1, showSecondSquareCard = false, showSquareFooter = false)
+                    else ->
+                        WidgetLayoutPlan(maxRows = 2, showSecondSquareCard = false, showSquareFooter = true)
+                }
+                WidgetSize.Banner1x4, WidgetSize.Compact1x2 -> WidgetLayoutPlan(maxRows = 1)
+            }
+        }
+
+        internal fun refreshAllDebounced(context: Context) {
+            if (shouldRunDebouncedRefresh(nowElapsedMs())) {
+                refreshAll(context)
+            }
+        }
+
         fun refreshAll(context: Context) {
+            lastRefreshElapsedMs.set(nowElapsedMs())
             val app = context.applicationContext
             val manager = AppWidgetManager.getInstance(app) ?: return
             var anyActive = false
@@ -96,6 +183,14 @@ class UpcomingClassesWidgetProvider : BaseUpcomingWidgetProvider(WidgetSize.Larg
                 }
             }
             if (anyActive) scheduleNextRefresh(app, earliestNext) else cancelScheduledRefresh(app)
+        }
+
+        fun activeWidgetCount(context: Context): Int {
+            val app = context.applicationContext
+            val manager = AppWidgetManager.getInstance(app) ?: return 0
+            return WidgetSize.entries.sumOf { size ->
+                runCatching { manager.getAppWidgetIds(ComponentName(app, size.providerClass)).size }.getOrDefault(0)
+            }
         }
 
         internal fun checkCancelRefreshIfNoneActive(app: Context) {
@@ -123,6 +218,7 @@ class UpcomingClassesWidgetProvider : BaseUpcomingWidgetProvider(WidgetSize.Larg
             size: WidgetSize,
             ids: IntArray,
             scheduleAlarm: Boolean = true,
+            overrideOptions: Bundle? = null,
         ): LocalDateTime? {
             if (ids.isEmpty()) return null
             val snapshot = runCatching { AcademicCache(File(app.noBackupFilesDir, "academic-v1.json")).read().snapshot }.getOrNull()
@@ -133,21 +229,23 @@ class UpcomingClassesWidgetProvider : BaseUpcomingWidgetProvider(WidgetSize.Larg
             var earliestNext: LocalDateTime? = null
 
             for (id in ids) {
-                val maxRows = when (size) {
-                    WidgetSize.Large4x2 -> {
-                        val minH = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130)
-                        if (minH >= 210) 3 else 2
-                    }
-                    WidgetSize.Square2x2 -> 2
-                    WidgetSize.Banner1x4, WidgetSize.Compact1x2 -> 1
-                }
-                val state = UpcomingWidgetData.build(snapshot, custom, settings.season, now, maxRows = maxRows, trackedExams = exams)
+                val options = overrideOptions?.takeIf {
+                    ids.size == 1 && (
+                        it.containsKey(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) ||
+                            it.containsKey(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+                        )
+                } ?: runCatching { manager.getAppWidgetOptions(id) }.getOrNull()
+                val minH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+                val maxH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
+                val plan = resolveLayoutPlan(size, minH, maxH)
+
+                val state = UpcomingWidgetData.build(snapshot, custom, settings.season, now, maxRows = plan.maxRows, trackedExams = exams)
                 if (state.nextRefreshAt != null && (earliestNext == null || state.nextRefreshAt.isBefore(earliestNext))) {
                     earliestNext = state.nextRefreshAt
                 }
                 val views = when (size) {
                     WidgetSize.Large4x2 -> buildLarge4x2(app, state)
-                    WidgetSize.Square2x2 -> buildSquare2x2(app, state)
+                    WidgetSize.Square2x2 -> buildSquare2x2(app, state, plan)
                     WidgetSize.Banner1x4 -> buildBanner1x4(app, state)
                     WidgetSize.Compact1x2 -> buildCompact1x2(app, state)
                 }
@@ -212,7 +310,7 @@ class UpcomingClassesWidgetProvider : BaseUpcomingWidgetProvider(WidgetSize.Larg
             return views
         }
 
-        private fun buildSquare2x2(context: Context, state: UpcomingWidgetState): RemoteViews {
+        private fun buildSquare2x2(context: Context, state: UpcomingWidgetState, plan: WidgetLayoutPlan): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_upcoming_2x2)
             views.setOnClickPendingIntent(R.id.widget_root, openIntent(context))
             views.setOnClickPendingIntent(R.id.widget_refresh, refreshPending(context))
@@ -223,25 +321,49 @@ class UpcomingClassesWidgetProvider : BaseUpcomingWidgetProvider(WidgetSize.Larg
 
             val first = state.rows.firstOrNull()
             val second = state.rows.getOrNull(1)
+            val third = state.rows.getOrNull(2)
             if (first != null) {
                 views.setInt(R.id.widget_row_1, "setBackgroundResource", if (first.ongoing) R.drawable.widget_item_ongoing_bg else R.drawable.widget_item_glass_bg)
                 views.setTextViewText(R.id.widget_status_1, first.statusLabel)
                 views.setTextColor(R.id.widget_status_1, ContextCompat.getColor(context, if (first.ongoing) R.color.widget_primary else R.color.widget_text_muted))
                 views.setTextViewText(R.id.widget_title_1, first.courseName)
                 views.setTextViewText(R.id.widget_meta_1, first.metaLine)
-                val footer = when {
-                    second != null -> "随后：${second.courseName}"
-                    state.moreCount > 0 -> "今日还有 ${state.moreCount} 项待上"
-                    else -> state.headerWeek
+
+                val footer = if (plan.showSecondSquareCard && second != null) {
+                    views.setViewVisibility(R.id.widget_row_2, View.VISIBLE)
+                    views.setInt(R.id.widget_row_2, "setBackgroundResource", if (second.ongoing) R.drawable.widget_item_ongoing_bg else R.drawable.widget_item_glass_bg)
+                    views.setTextViewText(R.id.widget_status_2, second.statusLabel)
+                    views.setTextColor(R.id.widget_status_2, ContextCompat.getColor(context, if (second.ongoing) R.color.widget_primary else R.color.widget_text_muted))
+                    views.setTextViewText(R.id.widget_title_2, second.courseName)
+                    views.setTextViewText(R.id.widget_meta_2, second.metaLine)
+                    when {
+                        third != null -> "随后：${third.courseName}"
+                        state.moreCount > 0 -> "今日还有 ${state.moreCount} 项待上"
+                        else -> state.headerWeek
+                    }
+                } else {
+                    views.setViewVisibility(R.id.widget_row_2, View.GONE)
+                    when {
+                        second != null -> "随后：${second.courseName}"
+                        state.moreCount > 0 -> "今日还有 ${state.moreCount} 项待上"
+                        else -> state.headerWeek
+                    }
                 }
-                views.setTextViewText(R.id.widget_more, footer)
+                views.setViewVisibility(R.id.widget_more, if (plan.showSquareFooter) View.VISIBLE else View.GONE)
+                if (plan.showSquareFooter) {
+                    views.setTextViewText(R.id.widget_more, footer)
+                }
             } else {
+                views.setViewVisibility(R.id.widget_row_2, View.GONE)
                 views.setInt(R.id.widget_row_1, "setBackgroundResource", R.drawable.widget_item_glass_bg)
                 views.setTextViewText(R.id.widget_status_1, state.headerWeek)
                 views.setTextColor(R.id.widget_status_1, ContextCompat.getColor(context, R.color.widget_text_muted))
                 views.setTextViewText(R.id.widget_title_1, state.emptyTitle ?: "今天没有课程")
                 views.setTextViewText(R.id.widget_meta_1, state.emptySubtitle.orEmpty())
-                views.setTextViewText(R.id.widget_more, "点击打开 YZUA")
+                views.setViewVisibility(R.id.widget_more, if (plan.showSquareFooter) View.VISIBLE else View.GONE)
+                if (plan.showSquareFooter) {
+                    views.setTextViewText(R.id.widget_more, "点击打开 YZUA")
+                }
             }
             return views
         }

@@ -120,6 +120,11 @@ private fun openSafely(context: Context, intent: Intent) { runCatching { context
                 }
             }
             GlassCard(strong = true, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+                SwitchRow(Icons.Default.FormatQuote, "今日一言", "每次打开在天气上方展示一句动画、诗词或哲学语录", !prefs.hitokotoNeverShow) {
+                    prefs.updateHitokotoNeverShow(!it)
+                }
+            }
+            GlassCard(strong = true, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
                 SwitchRow(Icons.AutoMirrored.Filled.VolumeOff, "上课自动静音", "上课时静音，下课自动恢复铃声", prefs.autoMute, prefs::updateAutoMute)
             }
             if (prefs.autoMute) {

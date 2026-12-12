@@ -238,6 +238,20 @@ class ExamTrackerStore internal constructor(context: Context) {
         private set
     var gradeLinks by mutableStateOf(loadGradeLinks())
         private set
+    var upcomingBannerDismissed by mutableStateOf(prefs.getBoolean(KEY_UPCOMING_BANNER_DISMISSED, false))
+        private set
+    var completedBannerNeverShow by mutableStateOf(prefs.getBoolean(KEY_COMPLETED_BANNER_NEVER, false))
+        private set
+
+    fun dismissUpcomingBannerForever() {
+        upcomingBannerDismissed = true
+        prefs.edit().putBoolean(KEY_UPCOMING_BANNER_DISMISSED, true).apply()
+    }
+
+    fun dismissCompletedBannerForever() {
+        completedBannerNeverShow = true
+        prefs.edit().putBoolean(KEY_COMPLETED_BANNER_NEVER, true).apply()
+    }
 
     fun addOrUpdateCustomExam(
         id: String? = null,
@@ -355,6 +369,8 @@ class ExamTrackerStore internal constructor(context: Context) {
         private const val KEY_CUSTOM_EXAMS = "custom_exams_v1"
         private const val KEY_EXAM_OVERRIDES = "exam_overrides_v1"
         private const val KEY_GRADE_LINKS = "exam_grade_links_v1"
+        private const val KEY_UPCOMING_BANNER_DISMISSED = "exam_upcoming_banner_dismissed"
+        private const val KEY_COMPLETED_BANNER_NEVER = "exam_completed_banner_never"
         private val instances = ConcurrentHashMap<Context, ExamTrackerStore>()
 
         fun get(context: Context): ExamTrackerStore =
